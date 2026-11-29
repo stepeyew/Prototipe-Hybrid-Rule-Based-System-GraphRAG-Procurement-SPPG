@@ -3,6 +3,7 @@ from datetime import datetime
 from typing import Dict, Any, List
 from google import genai
 from google.genai import types
+from google.genai import errors as genai_errors
 
 from config.settings import DATA_ANALYZED_DIR, LLM_API_KEY, LLM_MODEL_NAME
 from backend.neo4j_connector import Neo4jConnector
@@ -138,24 +139,35 @@ class GraphRAGSynthesizer:
         }}
         """
 
-        try:
-            response = self.client.models.generate_content(
-                model=LLM_MODEL_NAME,
-                contents=prompt,
-                config=types.GenerateContentConfig(
-                    response_mime_type="application/json",
-                    temperature=0.0
+        candidate_models = [LLM_MODEL_NAME, "gemini-2.5-pro", "gemini-2.0-flash"]
+        # Hilangkan duplikat urutan
+        candidate_models = list(dict.fromkeys(candidate_models))
+
+        synthesis_json = None
+        last_error = ""
+
+        for model_name in candidate_models:
+            try:
+                response = self.client.models.generate_content(
+                    model=model_name,
+                    contents=prompt,
+                    config=types.GenerateContentConfig(
+                        response_mime_type="application/json",
+                        temperature=0.0
+                    )
                 )
-            )
-            synthesis_json = json.loads(response.text)
-        except Exception as e:
+                synthesis_json = json.loads(response.text)
+                break
+            except BaseException as e:
+                last_error = f"{model_name}: {type(e).__name__}"
+                continue
+
+        if synthesis_json is None:
             synthesis_json = {
-                "ringkasan_eksekutif": f"Server LLM sedang sibuk/gangguan sementara ({type(e).__name__}). Sistem tetap menampilkan hasil deterministik Rule-Based System dan jejak bukti Neo4j di bawah ini.",
+                "ringkasan_eksekutif": f"Layanan LLM eksternal sedang mengalami gangguan server ({last_error}). Sistem menampilkan hasil evaluasi deterministik Rule-Based System di atas.",
                 "analisis_temuan": [],
                 "rekomendasi_tindak_lanjut": []
             }
-
-        synthesis_json = json.loads(response.text)
 
         final_report = {
             "transaksi_id": transaksi_id,
