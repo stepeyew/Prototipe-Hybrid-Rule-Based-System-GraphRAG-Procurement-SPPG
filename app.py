@@ -128,10 +128,26 @@ with tab2:
                 "jumlah_ternormalisasi", "satuan_ternormalisasi",
                 "waktu_tercatat", "lokasi_spesifik"
             ]
-            edited_df = st.data_editor(
+                        edited_df = st.data_editor(
                 df_items[cols_show],
                 use_container_width=True,
                 num_rows="dynamic",
+                column_config={
+                    "nama_bahan_asli": st.column_config.TextColumn("Nama Bahan Asli"),
+                    "nama_standar": st.column_config.TextColumn("Nama Standar (Samakan Antar-Dokumen)"),
+                    "kategori": st.column_config.SelectboxColumn(
+                        "Kategori",
+                        help="Pilih kategori untuk menentukan aturan jadwal penerimaan",
+                        options=["Hewani", "Bumbu", "Buah", "Nabati", "Sembako", "Lainnya"],
+                        required=True,
+                    ),
+                    "skor_kecocokan": st.column_config.NumberColumn("Skor (%)", disabled=True),
+                    "status_resolusi": st.column_config.TextColumn("Status Resolusi", disabled=True),
+                    "jumlah_ternormalisasi": st.column_config.NumberColumn("Jumlah", format="%.2f"),
+                    "satuan_ternormalisasi": st.column_config.TextColumn("Satuan"),
+                    "waktu_tercatat": st.column_config.TextColumn("Waktu Tercatat"),
+                    "lokasi_spesifik": st.column_config.TextColumn("Lokasi Bukti", disabled=True),
+                },
                 key=f"editor_{doc_data['doc_id']}"
             )
         else:
