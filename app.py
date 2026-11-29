@@ -128,7 +128,7 @@ with tab2:
                 "jumlah_ternormalisasi", "satuan_ternormalisasi",
                 "waktu_tercatat", "lokasi_spesifik"
             ]
-                        edited_df = st.data_editor(
+            edited_df = st.data_editor(
                 df_items[cols_show],
                 use_container_width=True,
                 num_rows="dynamic",
