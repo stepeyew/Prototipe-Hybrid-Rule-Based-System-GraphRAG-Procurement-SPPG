@@ -208,13 +208,14 @@ with tab3:
     verified_files = list(DATA_VERIFIED_DIR.glob("*.json"))
     tx_ids = sorted({json.loads(p.read_text(encoding="utf-8"))["transaksi_id"] for p in verified_files}) if verified_files else []
 
-    tx_selected = st.selectbox("Pilih ID Transaksi Pengadaan", tx_ids) if tx_ids else st.text_input("Masukkan ID Transaksi (mis. TX_20261129)")
+    tx_selected = st.selectbox("Pilih ID Transaksi Pengadaan", tx_ids, key="select_tx_tab3") if tx_ids else st.text_input("Masukkan ID Transaksi (mis. TX_20261129)", key="input_tx_tab3")
     pertanyaan_user = st.text_area(
         "Pertanyaan Spesifik (Opsional - kosongkan untuk audit menyeluruh transaksi ini)",
-        placeholder="Contoh: Mengapa jumlah jeruk manis berbeda antara RAB dan penerimaan, dan apakah bahan hewani terlambat?"
+        placeholder="Contoh: Mengapa jumlah jeruk manis berbeda antara RAB dan penerimaan, dan apakah bahan hewani terlambat?",
+        key="q_tab3"
     )
 
-    if st.button("Jalankan Analisis Hybrid (RBS + GraphRAG)", type="primary"):
+    if st.button("Jalankan Analisis Hybrid (RBS + GraphRAG)", type="primary", key="btn_run_tab3"):
         if not tx_selected:
             st.warning("Pilih atau masukkan ID Transaksi terlebih dahulu.")
         else:
@@ -227,29 +228,40 @@ with tab3:
                 report = grag.generate_grounded_analysis(tx_selected, rbs_res, pertanyaan_user)
                 grag.close()
 
-            st.markdown("### 1. Hasil Pemeriksaan Deterministik (Rule-Based System)")
-            if rbs_res["findings"]:
-                st.dataframe(pd.DataFrame(rbs_res["findings"]), use_container_width=True)
-            else:
-                st.info("Tidak ada temuan aturan yang terpicu (pastikan minimal 2 dokumen tahapan sudah diinjeksi).")
+                # Simpan hasil ke session_state agar tidak hilang saat pindah tab
+                st.session_state["saved_rbs_res"] = rbs_res
+                st.session_state["saved_report"] = report
+                st.session_state["saved_tx"] = tx_selected
 
-            synth = report.get("graphrag_synthesis", {})
-            if synth:
-                st.markdown("### 2. Sintesis Penjelasan & Tingkat Kepastian (GraphRAG)")
-                st.info(synth.get("ringkasan_eksekutif", ""))
+    # Tampilkan hasil yang tersimpan di session_state (tetap bertahan saat pindah tab)
+    if "saved_report" in st.session_state:
+        rbs_res = st.session_state["saved_rbs_res"]
+        report = st.session_state["saved_report"]
+        st.caption(f"Menampilkan hasil analisis tersimpan untuk transaksi: **{st.session_state.get('saved_tx')}**")
 
-                for idx, temuan in enumerate(synth.get("analisis_temuan", []), start=1):
-                    with st.expander(f"Temuan #{idx}: {temuan.get('topik_masalah')} — [{temuan.get('tingkat_kepastian')}]", expanded=True):
-                        st.write(f"**Kategori:** {temuan.get('kategori')}")
-                        st.write(f"**Penjelasan Terlacak:** {temuan.get('penjelasan_terlacak')}")
-                        st.write(f"**Bukti Pendukung:** `{', '.join(temuan.get('bukti_pendukung', []))}`")
+        st.markdown("### 1. Hasil Pemeriksaan Deterministik (Rule-Based System)")
+        if rbs_res["findings"]:
+            st.dataframe(pd.DataFrame(rbs_res["findings"]), use_container_width=True)
+        else:
+            st.info("Tidak ada temuan aturan yang terpicu (pastikan minimal 2 dokumen tahapan sudah diinjeksi).")
 
-                st.markdown("### 3. Rekomendasi Tindak Lanjut (Pendukung Keputusan)")
-                for rek in synth.get("rekomendasi_tindak_lanjut", []):
-                    st.markdown(
-                        f"- **Kepada {rek.get('aktor_tujuan')}:** {rek.get('tindakan_disarankan')} "
-                        f"*(Dasar Bukti: `{rek.get('dasar_bukti')}`)*"
-                    )
+        synth = report.get("graphrag_synthesis", {})
+        if synth:
+            st.markdown("### 2. Sintesis Penjelasan & Tingkat Kepastian (GraphRAG)")
+            st.info(synth.get("ringkasan_eksekutif", ""))
+
+            for idx, temuan in enumerate(synth.get("analisis_temuan", []), start=1):
+                with st.expander(f"Temuan #{idx}: {temuan.get('topik_masalah')} — [{temuan.get('tingkat_kepastian')}]", expanded=True):
+                    st.write(f"**Kategori:** {temuan.get('kategori')}")
+                    st.write(f"**Penjelasan Terlacak:** {temuan.get('penjelasan_terlacak')}")
+                    st.write(f"**Bukti Pendukung:** `{', '.join(temuan.get('bukti_pendukung', []))}`")
+
+            st.markdown("### 3. Rekomendasi Tindak Lanjut (Pendukung Keputusan)")
+            for rek in synth.get("rekomendasi_tindak_lanjut", []):
+                st.markdown(
+                    f"- **Kepada {rek.get('aktor_tujuan')}:** {rek.get('tindakan_disarankan')} "
+                    f"*(Dasar Bukti: `{rek.get('dasar_bukti')}`)*"
+                )
 
 # ==============================================================================
 # TAB 4: AUDIT JEJAK BUKTI LINTAS DOKUMEN
@@ -258,11 +270,14 @@ with tab4:
     st.subheader("Audit Subgraph Bukti dari Neo4j AuraDB")
     if tx_ids:
         tx_audit = st.selectbox("Pilih Transaksi untuk Audit Bukti", tx_ids, key="audit_tx")
-        if st.button("Muat Jejak Bukti dari Neo4j"):
+        if st.button("Muat Jejak Bukti dari Neo4j", key="btn_audit_tab4"):
             grag = GraphRAGSynthesizer()
             sub = grag.retrieve_evidence_subgraph(tx_audit)
             grag.close()
+            st.session_state["saved_subgraph"] = sub
 
+        if "saved_subgraph" in st.session_state:
+            sub = st.session_state["saved_subgraph"]
             st.markdown("#### Jejak Item & Dokumen Sumber")
             st.dataframe(pd.DataFrame(sub["jejak_item_dokumen"]), use_container_width=True)
 
