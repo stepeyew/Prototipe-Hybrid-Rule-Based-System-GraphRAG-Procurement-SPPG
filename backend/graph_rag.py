@@ -138,14 +138,22 @@ class GraphRAGSynthesizer:
         }}
         """
 
-        response = self.client.models.generate_content(
-            model=LLM_MODEL_NAME,
-            contents=prompt,
-            config=types.GenerateContentConfig(
-                response_mime_type="application/json",
-                temperature=0.0
+        try:
+            response = self.client.models.generate_content(
+                model=LLM_MODEL_NAME,
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    response_mime_type="application/json",
+                    temperature=0.0
+                )
             )
-        )
+            synthesis_json = json.loads(response.text)
+        except Exception as e:
+            synthesis_json = {
+                "ringkasan_eksekutif": f"Server LLM sedang sibuk/gangguan sementara ({type(e).__name__}). Sistem tetap menampilkan hasil deterministik Rule-Based System dan jejak bukti Neo4j di bawah ini.",
+                "analisis_temuan": [],
+                "rekomendasi_tindak_lanjut": []
+            }
 
         synthesis_json = json.loads(response.text)
 
