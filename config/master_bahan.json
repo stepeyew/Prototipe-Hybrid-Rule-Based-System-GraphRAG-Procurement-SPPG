@@ -1,0 +1,35 @@
+{
+  "BahanMakanan": [
+    {
+      "bahan_id": "BHN_001",
+      "nama_standar": "Jeruk Manis",
+      "kategori": "Buah",
+      "satuan_dasar": "buah",
+      "sinonim": ["jeruk", "jeruk manis", "buah jeruk"]
+    },
+    {
+      "bahan_id": "BHN_002",
+      "nama_standar": "Lengkuas Giling",
+      "kategori": "Bumbu",
+      "satuan_dasar": "kg",
+      "sinonim": ["lengkuas giling", "lengkuas halus", "laos giling"]
+    },
+    {
+      "bahan_id": "BHN_003",
+      "nama_standar": "Daging Ayam Broiler",
+      "kategori": "Hewani",
+      "satuan_dasar": "kg",
+      "sinonim": ["ayam broiler", "daging ayam", "ayam potong"]
+    }
+  ],
+  "konversi_satuan": {
+    "gr": { "target": "kg", "faktor": 0.001 },
+    "gram": { "target": "kg", "faktor": 0.001 },
+    "ons": { "target": "kg", "faktor": 0.1 },
+    "kg": { "target": "kg", "faktor": 1.0 },
+    "kilogram": { "target": "kg", "faktor": 1.0 },
+    "biji": { "target": "buah", "faktor": 1.0 },
+    "buah": { "target": "buah", "faktor": 1.0 },
+    "pcs": { "target": "buah", "faktor": 1.0 }
+  }
+}

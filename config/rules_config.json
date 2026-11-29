@@ -1,0 +1,32 @@
+{
+  "jadwal_penerimaan": {
+    "Bumbu": {
+      "batas_waktu_maks": "13:00",
+      "deskripsi": "Wajib diterima sebelum jam operasional dapur (13.00 WITA)",
+      "sumber_aturan": "Aturan Lisan Terkonfirmasi - Wawancara Lapangan SPPG",
+      "status_aturan": "TERKONFIRMASI"
+    },
+    "Hewani": {
+      "waktu_target_mulai": "17:00",
+      "batas_waktu_maks": "18:00",
+      "deskripsi": "Toleransi penerimaan bahan hewani pukul 17.00 - 18.00 WITA",
+      "sumber_aturan": "Aturan Lisan Terkonfirmasi - Wawancara Lapangan SPPG",
+      "status_aturan": "TERKONFIRMASI"
+    },
+    "Default": {
+      "batas_waktu_maks": null,
+      "deskripsi": "Aturan jadwal kategori ini belum dikonfirmasi",
+      "sumber_aturan": null,
+      "status_aturan": "BELUM_TERKONFIRMASI"
+    }
+  },
+  "toleransi_kuantitas": {
+    "persentase_toleransi": null,
+    "status_aturan": "BELUM_TERKONFIRMASI",
+    "catatan": "Selisih != 0 dicatat sebagai TEMUAN_SELISIH_JUMLAH untuk diverifikasi"
+  },
+  "entity_resolution": {
+    "auto_match_threshold": 90,
+    "review_threshold": 60
+  }
+}
