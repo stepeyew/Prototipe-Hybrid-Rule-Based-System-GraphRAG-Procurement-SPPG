@@ -162,7 +162,45 @@ with tab2:
         else:
             edited_comms = pd.DataFrame()
 
-        if st.button("Verifikasi & Simpan ke Neo4j Knowledge Graph", type="primary"):
+        # --- TOMBOL AKSI (SIMPAN, RESET TABEL, HAPUS DOKUMEN) ---
+        col_btn1, col_btn2, col_btn3 = st.columns(3)
+        with col_btn1:
+            simpan_clicked = st.button(
+                "Verifikasi & Simpan ke Neo4j Knowledge Graph",
+                type="primary",
+                use_container_width=True
+            )
+        with col_btn2:
+            reset_clicked = st.button(
+                "Reset Editan Tabel",
+                use_container_width=True,
+                help="Kembalikan isi tabel ke hasil ekstraksi awal"
+            )
+        with col_btn3:
+            hapus_clicked = st.button(
+                "Hapus Dokumen Ini",
+                use_container_width=True,
+                help="Hapus hasil ekstraksi dokumen ini jika salah unggah"
+            )
+
+        if reset_clicked:
+            editor_key = f"editor_{doc_data['doc_id']}"
+            comm_key = f"comm_{doc_data['doc_id']}"
+            if editor_key in st.session_state:
+                del st.session_state[editor_key]
+            if comm_key in st.session_state:
+                del st.session_state[comm_key]
+            st.rerun()
+
+        if hapus_clicked:
+            if selected_path.exists():
+                selected_path.unlink()
+            verified_file_check = DATA_VERIFIED_DIR / selected_path.name
+            if verified_file_check.exists():
+                verified_file_check.unlink()
+            st.rerun()
+
+        if simpan_clicked:
             # Gabungkan kembali hasil koreksi ke payload
             updated_items = []
             for idx, row in edited_df.iterrows():
@@ -199,6 +237,7 @@ with tab2:
                 builder.close()
 
             st.success(f"Data terverifikasi disimpan ke `{verified_path.name}` dan berhasil diinjeksi ke Neo4j AuraDB!")
+
 
 # ==============================================================================
 # TAB 3: ANALISIS HYBRID (RULE-BASED + GRAPHRAG + LLM)
