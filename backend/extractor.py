@@ -1,6 +1,7 @@
 import os
 import re
 import json
+import time
 import uuid
 import shutil
 from datetime import datetime
@@ -23,19 +24,42 @@ from config.settings import (
 
 
 class MultimodalExtractor:
-    """
-    Modul Backend untuk ekstraksi informasi terstruktur & kontekstual
-    dari dokumen Excel, Word, PDF, Foto Form Penerimaan, Foto Timemark,
-    dan Screenshot WhatsApp.
-    """
+    # Modul Backend untuk ekstraksi informasi terstruktur & kontekstual
+    # dari dokumen Excel, Word, PDF, Foto Form Penerimaan, Foto Timemark,
+    # dan Screenshot WhatsApp.
 
     def __init__(self):
         DATA_RAW_DIR.mkdir(parents=True, exist_ok=True)
         DATA_EXTRACTED_DIR.mkdir(parents=True, exist_ok=True)
         self.client = genai.Client(api_key=LLM_API_KEY) if LLM_API_KEY else None
 
+    def _generate_with_fallback(self, contents: Any) -> str:
+        candidate_models = list(dict.fromkeys([
+            LLM_MODEL_NAME,
+            "gemini-3.8-flash",
+            "gemini-3.5-flash",
+            "gemini-3.5-flash-lite",
+            "gemini-4-hydrogen"
+        ]))
+        last_err = None
+        for model_name in candidate_models:
+            try:
+                response = self.client.models.generate_content(
+                    model=model_name,
+                    contents=contents,
+                    config=types.GenerateContentConfig(
+                        response_mime_type="application/json",
+                        temperature=0.0
+                    )
+                )
+                return response.text
+            except BaseException as e:
+                last_err = e
+                time.sleep(1.5)
+                continue
+        raise RuntimeError(f"Seluruh model Gemini sedang sibuk sementara ({type(last_err).__name__}). Silakan klik ulang tombol ekstraksi beberapa detik lagi.")
+
     def save_to_raw(self, uploaded_file_path: str) -> Path:
-        """Menyalin file asli ke folder data/01_raw/ tanpa mengubah isinya."""
         src = Path(uploaded_file_path)
         timestamp_prefix = datetime.now().strftime("%Y%m%d_%H%M%S")
         dest = DATA_RAW_DIR / f"{timestamp_prefix}_{src.name}"
@@ -43,7 +67,6 @@ class MultimodalExtractor:
         return dest
 
     def _extract_exif_timestamp(self, image_path: Path) -> str:
-        """Membaca metadata EXIF waktu pengambilan foto jika tersedia."""
         try:
             img = Image.open(image_path)
             exif_data = img._getexif()
@@ -58,7 +81,6 @@ class MultimodalExtractor:
         return ""
 
     def extract_excel(self, file_path: Path) -> List[Dict[str, Any]]:
-        """Mengekstrak seluruh baris dari setiap sheet pada file Excel (.xlsx/.xls)."""
         extracted_blocks = []
         excel_file = pd.ExcelFile(file_path)
         for sheet_name in excel_file.sheet_names:
@@ -75,7 +97,6 @@ class MultimodalExtractor:
         return extracted_blocks
 
     def extract_word(self, file_path: Path) -> List[Dict[str, Any]]:
-        """Mengekstrak paragraf dan tabel dari dokumen Word (.docx)."""
         doc = Document(file_path)
         extracted_blocks = []
 
@@ -88,7 +109,7 @@ class MultimodalExtractor:
                 })
 
         for t_idx, table in enumerate(doc.tables):
-            headers = [cell.text.strip() for cell in table.rows[0].cells]
+            headers = [cell.text.strip() for cell in table.rows.cells]
             for r_idx, row in enumerate(table.rows[1:], start=2):
                 cells = [cell.text.strip() for cell in row.cells]
                 row_dict = {
@@ -104,7 +125,6 @@ class MultimodalExtractor:
         return extracted_blocks
 
     def extract_pdf(self, file_path: Path) -> List[Dict[str, Any]]:
-        """Mengekstrak teks per halaman dari file PDF menggunakan PyMuPDF."""
         extracted_blocks = []
         with fitz.open(file_path) as pdf:
             for page_num, page in enumerate(pdf, start=1):
@@ -117,12 +137,8 @@ class MultimodalExtractor:
         return extracted_blocks
 
     def extract_image_with_vision(self, file_path: Path, jenis_dokumen: str) -> Dict[str, Any]:
-        """
-        Mengekstrak teks & informasi terstruktur dari gambar (Foto Form Penerimaan,
-        Foto Timemark Bahan Hewani, atau Screenshot WhatsApp) menggunakan Vision LLM.
-        """
         if not self.client:
-            raise ValueError("LLM_API_KEY belum dikonfigurasi di .env untuk membaca gambar.")
+            raise ValueError("LLM_API_KEY belum dikonfigurasi untuk membaca gambar.")
 
         exif_time = self._extract_exif_timestamp(file_path)
         img = Image.open(file_path)
@@ -158,24 +174,12 @@ class MultimodalExtractor:
         }}
         """
 
-        response = self.client.models.generate_content(
-            model=LLM_MODEL_NAME,
-            contents=[img, prompt],
-            config=types.GenerateContentConfig(
-                response_mime_type="application/json",
-                temperature=0.0
-            )
-        )
-
-        parsed_json = json.loads(response.text)
+        raw_json_text = self._generate_with_fallback([img, prompt])
+        parsed_json = json.loads(raw_json_text)
         parsed_json["exif_timestamp"] = exif_time
         return parsed_json
 
     def _structure_text_blocks_with_llm(self, raw_blocks: List[Dict[str, Any]], jenis_dokumen: str) -> List[Dict[str, Any]]:
-        """
-        Menormalkan baris teks/tabel dari Excel/Word/PDF menjadi struktur item pengadaan
-        dengan tetap mempertahankan referensi lokasi_spesifik aslinya.
-        """
         if not self.client or not raw_blocks:
             return []
 
@@ -203,15 +207,8 @@ class MultimodalExtractor:
         ]
         """
 
-        response = self.client.models.generate_content(
-            model=LLM_MODEL_NAME,
-            contents=prompt,
-            config=types.GenerateContentConfig(
-                response_mime_type="application/json",
-                temperature=0.0
-            )
-        )
-        return json.loads(response.text)
+        raw_json_text = self._generate_with_fallback(prompt)
+        return json.loads(raw_json_text)
 
     def process_document(
         self,
@@ -221,12 +218,6 @@ class MultimodalExtractor:
         tanggal_pengadaan: str,
         transaksi_id: str = ""
     ) -> Dict[str, Any]:
-        """
-        Titik masuk utama (pipeline) untuk memproses satu dokumen:
-        1. Simpan ke 01_raw
-        2. Ekstrak sesuai ekstensi
-        3. Simpan hasil JSON ke 02_extracted untuk tahap verifikasi pengguna
-        """
         raw_path = self.save_to_raw(file_path)
         ext = raw_path.suffix.lower()
         doc_id = f"DOC_{uuid.uuid4().hex[:8].upper()}"
@@ -237,8 +228,8 @@ class MultimodalExtractor:
             "transaksi_id": tx_id,
             "nama_file_asli": Path(file_path).name,
             "path_raw": str(raw_path),
-            "jenis_dokumen": jenis_dokumen,  # RAB | Catatan_Kebutuhan | Bukti_Penerimaan | Foto_Timemark | Screenshot_WA
-            "aktor_peran": aktor_peran,      # Ahli_Gizi | Akuntan | Chef | Penerima | PIC_Mitra
+            "jenis_dokumen": jenis_dokumen,
+            "aktor_peran": aktor_peran,
             "tanggal_pengadaan": tanggal_pengadaan,
             "waktu_ekstraksi": datetime.now().isoformat(),
             "status_verifikasi": "MENUNGGU_VERIFIKASI",
