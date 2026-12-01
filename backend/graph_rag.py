@@ -139,9 +139,14 @@ class GraphRAGSynthesizer:
         }}
         """
 
-        candidate_models = [LLM_MODEL_NAME, "gemini-2.5-pro", "gemini-2.0-flash"]
-        # Hilangkan duplikat urutan
-        candidate_models = list(dict.fromkeys(candidate_models))
+        candidate_models = list(dict.fromkeys([
+            LLM_MODEL_NAME,
+            "gemini-3.8-flash",
+            "gemini-3.5-flash",
+            "gemini-3.5-flash-lite",
+            "gemini-4-hydrogen"
+        ]))
+
 
         synthesis_json = None
         last_error = ""
