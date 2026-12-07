@@ -318,11 +318,29 @@ with tab3:
         report = st.session_state["saved_report"]
         st.caption(f"Menampilkan hasil analisis tersimpan untuk transaksi: **{st.session_state.get('saved_tx')}**")
 
-        st.markdown("### 1. Hasil Pemeriksaan Deterministik (Rule-Based System)")
-        if rbs_res["findings"]:
-            st.dataframe(pd.DataFrame(rbs_res["findings"]), use_container_width=True)
-        else:
-            st.info("Tidak ada temuan aturan yang terpicu (pastikan minimal 2 dokumen tahapan sudah diinjeksi).")
+     st.markdown("### 1. Hasil Pemeriksaan Deterministik (Rule-Based System)")
+     if rbs_res["findings"]:
+         df_findings = pd.DataFrame(rbs_res["findings"])
+
+         kategori_display = [
+             ("Ketidaksesuaian_Bahan", "A. Evaluasi Ketidaksesuaian Bahan & Kuantitas (RBS-QTY-01 / RBS-ITEM-02)"),
+             ("Keterlambatan_Penerimaan", "B. Evaluasi Ketepatan Waktu & Keterlambatan Penerimaan (RBS-TIME-03)"),
+             ("Miskomunikasi_Antaraktor", "C. Evaluasi Kelengkapan & Miskomunikasi Antaraktor (RBS-ITEM-02 / RBS-COMM-04)")
+         ]
+
+         for kat_kode, kat_judul in kategori_display:
+             st.markdown(f"#### {kat_judul}")
+             df_sub = df_findings[df_findings["kategori_masalah"] == kat_kode]
+             if not df_sub.empty:
+                 st.dataframe(
+                     df_sub.drop(columns=["kategori_masalah"]),
+                     use_container_width=True,
+                     hide_index=True
+                 )
+             else:
+                 st.caption("Tidak ada temuan pada kategori masalah ini.")
+     else:
+         st.info("Tidak ada temuan aturan yang terpicu (pastikan minimal 2 dokumen tahapan sudah diinjeksi).")
 
         synth = report.get("graphrag_synthesis", {})
         if synth:
