@@ -291,6 +291,82 @@ with tab2:
                     st.warning(f"Gagal mencatat state ke PostgreSQL: {e}")
 
             st.success(f"Data terverifikasi disimpan ke `{verified_path.name}`, diinjeksi ke Neo4j AuraDB, dan dicatat di PostgreSQL!")
+            st.divider()
+            with st.expander("Kelola & Hapus Daftar File Berdasarkan Tanggal / ID Transaksi", expanded=False):
+                semua_tx = sorted({d["transaksi_id"] for d in docs_map.values()}, reverse=True)
+                pilih_tx_hapus = st.selectbox(
+                    "Pilih Tanggal / ID Transaksi untuk Melihat Daftar File",
+                    semua_tx,
+                    key="filter_tx_hapus"
+                )
+    
+                daftar_file_tx = [
+                    {
+                        "ID Dokumen": d["doc_id"],
+                        "Tanggal": d.get("tanggal_pengadaan", "-"),
+                        "Nama File": d["nama_file_asli"],
+                        "Jenis Dokumen": d["jenis_dokumen"],
+                        "Aktor": d["aktor_peran"],
+                        "Status": d.get("status_verifikasi", "-"),
+                        "Jumlah Item": len(d.get("resolved_items", []))
+                    }
+                    for d in docs_map.values() if d["transaksi_id"] == pilih_tx_hapus
+                ]
+    
+                st.dataframe(pd.DataFrame(daftar_file_tx), use_container_width=True, hide_index=True)
+    
+                col_del1, col_del2 = st.columns(2)
+                with col_del1:
+                    opsi_file_satuan = {
+                        f"{item['ID Dokumen']} - {item['Nama File']} ({item['Jenis Dokumen']})": item["ID Dokumen"]
+                        for item in daftar_file_tx
+                    }
+                    target_doc_label = st.selectbox(
+                        "Pilih Satu File untuk Dihapus",
+                        list(opsi_file_satuan.keys()),
+                        key="pilih_doc_satuan_hapus"
+                    )
+                    if st.button("Hapus File Terpilih", use_container_width=True, key="btn_del_single"):
+                        target_doc_id = opsi_file_satuan[target_doc_label]
+                        for p_file in list(DATA_EXTRACTED_DIR.glob(f"{target_doc_id}_*.json")) + list(DATA_VERIFIED_DIR.glob(f"{target_doc_id}_*.json")):
+                            p_file.unlink(missing_ok=True)
+                        try:
+                            pg = PostgresStateTracker()
+                            pg.delete_document_state(target_doc_id)
+                            pg.close()
+                        except Exception:
+                            pass
+                        try:
+                            gb = KnowledgeGraphBuilder()
+                            gb.delete_document_from_graph(target_doc_id)
+                            gb.close()
+                        except Exception:
+                            pass
+                        st.success(f"Dokumen `{target_doc_id}` berhasil dihapus dari PostgreSQL & Neo4j!")
+                        st.rerun()
+    
+                with col_del2:
+                    st.write("")
+                    st.write("")
+                    if st.button(f"Hapus Seluruh File pada Transaksi {pilih_tx_hapus}", type="primary", use_container_width=True, key="btn_del_tx"):
+                        for item in daftar_file_tx:
+                            did = item["ID Dokumen"]
+                            for p_file in list(DATA_EXTRACTED_DIR.glob(f"{did}_*.json")) + list(DATA_VERIFIED_DIR.glob(f"{did}_*.json")):
+                                p_file.unlink(missing_ok=True)
+                        try:
+                            pg = PostgresStateTracker()
+                            pg.delete_transaction_states(pilih_tx_hapus)
+                            pg.close()
+                        except Exception:
+                            pass
+                        try:
+                            gb = KnowledgeGraphBuilder()
+                            gb.delete_transaction_from_graph(pilih_tx_hapus)
+                            gb.close()
+                        except Exception:
+                            pass
+                        st.success(f"Seluruh file & graf untuk transaksi `{pilih_tx_hapus}` berhasil dihapus!")
+                        st.rerun()
 
 # ==============================================================================
 # TAB 3: ANALISIS HYBRID (RULE-BASED + GRAPHRAG + LLM)
