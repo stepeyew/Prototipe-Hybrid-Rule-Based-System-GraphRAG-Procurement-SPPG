@@ -380,6 +380,12 @@ with tab3:
         pg_tx.close()
     except Exception:
         pass
+    try:
+        neo_conn = Neo4jConnector()
+        tx_set.update(neo_conn.get_all_transaction_ids())
+        neo_conn.close()
+    except Exception:
+        pass
     for p in DATA_VERIFIED_DIR.glob("*.json"):
         tx_set.add(json.loads(p.read_text(encoding="utf-8"))["transaksi_id"])
     tx_ids = sorted(tx_set, reverse=True)
@@ -387,34 +393,48 @@ with tab3:
     tx_selected = st.selectbox("Pilih ID Transaksi Pengadaan", tx_ids, key="select_tx_tab3") if tx_ids else st.text_input("Masukkan ID Transaksi (mis. TX_20261129)", key="input_tx_tab3")
 
     if tx_selected:
-        with st.expander(f"Lihat / Hapus Dokumen Siap Analisis pada Transaksi {tx_selected}", expanded=False):
-            dok_siap = []
+        with st.expander(f"Lihat / Hapus Dokumen Siap Analisis pada Transaksi {tx_selected}", expanded=True):
+            dok_map_t3 = {}
+            try:
+                neo_conn = Neo4jConnector()
+                for d_neo in neo_conn.get_documents_by_transaction(tx_selected):
+                    dok_map_t3[d_neo["doc_id"]] = {
+                        "ID Dokumen": d_neo["doc_id"],
+                        "Nama File": d_neo["nama_file"],
+                        "Jenis Dokumen": d_neo["jenis_dokumen"],
+                        "Aktor": d_neo["aktor"],
+                        "Jumlah Item": d_neo["jumlah_item"],
+                        "Sumber": "Neo4j Knowledge Graph"
+                    }
+                neo_conn.close()
+            except Exception:
+                pass
+
             try:
                 pg_t3 = PostgresStateTracker()
                 for p_doc in pg_t3.get_all_document_payloads():
                     if p_doc.get("transaksi_id") == tx_selected and p_doc.get("status_verifikasi") == "VERIFIED":
-                        dok_siap.append(p_doc)
+                        if p_doc["doc_id"] not in dok_map_t3:
+                            dok_map_t3[p_doc["doc_id"]] = {
+                                "ID Dokumen": p_doc["doc_id"],
+                                "Nama File": p_doc["nama_file_asli"],
+                                "Jenis Dokumen": p_doc["jenis_dokumen"],
+                                "Aktor": p_doc["aktor_peran"],
+                                "Jumlah Item": len(p_doc.get("resolved_items", [])),
+                                "Sumber": "PostgreSQL Verified"
+                            }
                 pg_t3.close()
             except Exception:
                 pass
 
+            dok_siap = list(dok_map_t3.values())
             if dok_siap:
-                df_siap = pd.DataFrame([
-                    {
-                        "ID Dokumen": d["doc_id"],
-                        "Nama File": d["nama_file_asli"],
-                        "Jenis Dokumen": d["jenis_dokumen"],
-                        "Aktor": d["aktor_peran"],
-                        "Jumlah Item": len(d.get("resolved_items", []))
-                    }
-                    for d in dok_siap
-                ])
-                st.dataframe(df_siap, use_container_width=True, hide_index=True)
+                st.dataframe(pd.DataFrame(dok_siap), use_container_width=True, hide_index=True)
 
                 c_t3_1, c_t3_2 = st.columns(2)
                 with c_t3_1:
                     opsi_t3 = {
-                        f"{d['doc_id']} - {d['nama_file_asli']} ({d['jenis_dokumen']})": d["doc_id"]
+                        f"{d['ID Dokumen']} - {d['Nama File']} ({d['Jenis Dokumen']})": d["ID Dokumen"]
                         for d in dok_siap
                     }
                     pilih_doc_t3 = st.selectbox("Pilih Dokumen untuk Dihapus", list(opsi_t3.keys()), key="sel_del_t3")
@@ -434,7 +454,7 @@ with tab3:
                             gb.close()
                         except Exception:
                             pass
-                        st.success(f"Dokumen `{did}` dihapus dari daftar analisis!")
+                        st.success(f"Dokumen `{did}` dihapus dari Neo4j & PostgreSQL!")
                         st.rerun()
 
                 with c_t3_2:
@@ -442,7 +462,7 @@ with tab3:
                     st.write("")
                     if st.button(f"Hapus Semua Data Transaksi {tx_selected}", type="primary", use_container_width=True, key="btn_del_all_t3"):
                         for d in dok_siap:
-                            for pf in list(DATA_EXTRACTED_DIR.glob(f"{d['doc_id']}_*.json")) + list(DATA_VERIFIED_DIR.glob(f"{d['doc_id']}_*.json")):
+                            for pf in list(DATA_EXTRACTED_DIR.glob(f"{d['ID Dokumen']}_*.json")) + list(DATA_VERIFIED_DIR.glob(f"{d['ID Dokumen']}_*.json")):
                                 pf.unlink(missing_ok=True)
                         try:
                             pg = PostgresStateTracker()
@@ -461,7 +481,7 @@ with tab3:
                         st.success(f"Seluruh data transaksi `{tx_selected}` berhasil dihapus!")
                         st.rerun()
             else:
-                st.caption("Belum ada dokumen berstatus VERIFIED pada transaksi ini.")
+                st.info("Belum ada dokumen berstatus VERIFIED pada transaksi ini. Silakan buka Tab 2 dan klik 'Verifikasi & Simpan ke Neo4j Knowledge Graph'.")
 
     pertanyaan_user = st.text_area(
         "Pertanyaan Spesifik (Opsional - kosongkan untuk audit menyeluruh transaksi ini)",
