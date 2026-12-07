@@ -92,19 +92,21 @@ class RuleBasedAnalyzer:
             kategori = info["kategori"]
             tahapan = info["tahapan"]
 
-            # --- ATURAN 1: RBS-QTY-01 (Pemeriksaan Selisih Kuantitas) ---
+            # --- ATURAN 1: RBS-QTY-01 (Evaluasi Kuantitas & Selisih Kebutuhan vs RAB) ---
             qty_map = {}
-            bukti_qty = []
+            bukti_by_tahap = {}
             satuan_set = set()
             for t_name, entries in tahapan.items():
                 total_q = sum(e["jumlah"] for e in entries if e["jumlah"] is not None)
                 has_val = any(e["jumlah"] is not None for e in entries)
                 if has_val:
                     qty_map[t_name] = total_q
+                    bukti_by_tahap[t_name] = [
+                        f"{e['bukti_id']} ({e['nama_file']} - {e['lokasi_bukti']})" for e in entries
+                    ]
                     for e in entries:
                         if e["satuan"]:
                             satuan_set.add(e["satuan"])
-                        bukti_qty.append(f"{e['bukti_id']} ({e['nama_file']} - {e['lokasi_bukti']})")
 
             if len(qty_map) >= 2:
                 satuan_list = list(satuan_set)
@@ -118,33 +120,138 @@ class RuleBasedAnalyzer:
                         "status": "BELUM_DAPAT_DIVERIFIKASI",
                         "detail": f"Satuan tidak sepadan antar-dokumen: {satuan_list}",
                         "data_perbandingan": qty_map,
-                        "bukti_refs": list(set(bukti_qty))
+                        "bukti_refs": [b for refs in bukti_by_tahap.values() for b in refs]
                     })
                 else:
-                    vals = list(qty_map.values())
-                    if max(vals) != min(vals):
-                        selisih = round(max(vals) - min(vals), 4)
-                        findings.append({
-                            "aturan_id": "RBS-QTY-01",
-                            "kategori_masalah": "Ketidaksesuaian_Bahan",
-                            "bahan_id": bid,
-                            "nama_bahan": nama_bahan,
-                            "status": "TEMUAN_SELISIH_JUMLAH",
-                            "detail": f"Ditemukan selisih jumlah sebesar {selisih} {satuan_label} antar-dokumen (perlu verifikasi toleransi/perubahan).",
-                            "data_perbandingan": qty_map,
-                            "bukti_refs": list(set(bukti_qty))
-                        })
-                    else:
-                        findings.append({
-                            "aturan_id": "RBS-QTY-01",
-                            "kategori_masalah": "Ketidaksesuaian_Bahan",
-                            "bahan_id": bid,
-                            "nama_bahan": nama_bahan,
-                            "status": "SESUAI",
-                            "detail": "Jumlah konsisten di seluruh dokumen yang tersedia.",
-                            "data_perbandingan": qty_map,
-                            "bukti_refs": list(set(bukti_qty))
-                        })
+                    # 1A. Cek Catatan Kebutuhan vs RAB (status netral karena sisa stok fisik tidak tercatat tertulis)
+                    if "Catatan_Kebutuhan" in qty_map and "RAB" in qty_map:
+                        q_keb = qty_map["Catatan_Kebutuhan"]
+                        q_rab = qty_map["RAB"]
+                        refs_keb_rab = list(set(bukti_by_tahap["Catatan_Kebutuhan"] + bukti_by_tahap["RAB"]))
+                        if q_rab != q_keb:
+                            selisih = round(abs(q_keb - q_rab), 4)
+                            arah = "lebih kecil" if q_rab < q_keb else "lebih besar"
+                            findings.append({
+                                "aturan_id": "RBS-QTY-01",
+                                "kategori_masalah": "Miskomunikasi_Antaraktor",
+                                "bahan_id": bid,
+                                "nama_bahan": nama_bahan,
+                                "status": "SELISIH_KEBUTUHAN_VS_RAB",
+                                "detail": f"Jumlah di RAB ({q_rab} {satuan_label}) {arah} {selisih} {satuan_label} dibanding Catatan Kebutuhan ({q_keb} {satuan_label}). Perlu konfirmasi apakah berasal dari sisa stok fisik tak tercatat atau miskomunikasi.",
+                                "data_perbandingan": {"Catatan_Kebutuhan": q_keb, "RAB": q_rab},
+                                "bukti_refs": refs_keb_rab
+                            })
+
+                    # 1B. Cek Acuan Belanja (RAB / PurchaseOrder) vs Realisasi (Bukti_Penerimaan)
+                    acuan_key = "PurchaseOrder" if "PurchaseOrder" in qty_map else ("RAB" if "RAB" in qty_map else "Catatan_Kebutuhan")
+                    if "Bukti_Penerimaan" in qty_map and acuan_key in qty_map:
+                        q_acuan = qty_map[acuan_key]
+                        q_terima = qty_map["Bukti_Penerimaan"]
+                        refs_real = list(set(bukti_by_tahap[acuan_key] + bukti_by_tahap["Bukti_Penerimaan"]))
+                        if q_acuan != q_terima:
+                            selisih = round(abs(q_terima - q_acuan), 4)
+                            findings.append({
+                                "aturan_id": "RBS-QTY-01",
+                                "kategori_masalah": "Ketidaksesuaian_Bahan",
+                                "bahan_id": bid,
+                                "nama_bahan": nama_bahan,
+                                "status": "TEMUAN_SELISIH_JUMLAH",
+                                "detail": f"Selisih {selisih} {satuan_label} antara {acuan_key} ({q_acuan}) dan Bukti Penerimaan ({q_terima}).",
+                                "data_perbandingan": {acuan_key: q_acuan, "Bukti_Penerimaan": q_terima},
+                                "bukti_refs": refs_real
+                            })
+                        else:
+                            findings.append({
+                                "aturan_id": "RBS-QTY-01",
+                                "kategori_masalah": "Ketidaksesuaian_Bahan",
+                                "bahan_id": bid,
+                                "nama_bahan": nama_bahan,
+                                "status": "SESUAI",
+                                "detail": f"Jumlah penerimaan ({q_terima} {satuan_label}) sesuai dengan {acuan_key} ({q_acuan} {satuan_label}).",
+                                "data_perbandingan": {acuan_key: q_acuan, "Bukti_Penerimaan": q_terima},
+                                "bukti_refs": refs_real
+                            })
+                            
+            # --- ATURAN 1: RBS-QTY-01 (Evaluasi Kuantitas & Selisih Kebutuhan vs RAB) ---
+            qty_map = {}
+            bukti_by_tahap = {}
+            satuan_set = set()
+            for t_name, entries in tahapan.items():
+                total_q = sum(e["jumlah"] for e in entries if e["jumlah"] is not None)
+                has_val = any(e["jumlah"] is not None for e in entries)
+                if has_val:
+                    qty_map[t_name] = total_q
+                    bukti_by_tahap[t_name] = [
+                        f"{e['bukti_id']} ({e['nama_file']} - {e['lokasi_bukti']})" for e in entries
+                    ]
+                    for e in entries:
+                        if e["satuan"]:
+                            satuan_set.add(e["satuan"])
+
+            if len(qty_map) >= 2:
+                satuan_list = list(satuan_set)
+                satuan_label = satuan_list[0] if satuan_list else ""
+                if len(satuan_list) > 1:
+                    findings.append({
+                        "aturan_id": "RBS-QTY-01",
+                        "kategori_masalah": "Ketidaksesuaian_Bahan",
+                        "bahan_id": bid,
+                        "nama_bahan": nama_bahan,
+                        "status": "BELUM_DAPAT_DIVERIFIKASI",
+                        "detail": f"Satuan tidak sepadan antar-dokumen: {satuan_list}",
+                        "data_perbandingan": qty_map,
+                        "bukti_refs": [b for refs in bukti_by_tahap.values() for b in refs]
+                    })
+                else:
+                    # 1A. Cek Catatan Kebutuhan vs RAB (status netral karena sisa stok fisik tidak tercatat tertulis)
+                    if "Catatan_Kebutuhan" in qty_map and "RAB" in qty_map:
+                        q_keb = qty_map["Catatan_Kebutuhan"]
+                        q_rab = qty_map["RAB"]
+                        refs_keb_rab = list(set(bukti_by_tahap["Catatan_Kebutuhan"] + bukti_by_tahap["RAB"]))
+                        if q_rab != q_keb:
+                            selisih = round(abs(q_keb - q_rab), 4)
+                            arah = "lebih kecil" if q_rab < q_keb else "lebih besar"
+                            findings.append({
+                                "aturan_id": "RBS-QTY-01",
+                                "kategori_masalah": "Miskomunikasi_Antaraktor",
+                                "bahan_id": bid,
+                                "nama_bahan": nama_bahan,
+                                "status": "SELISIH_KEBUTUHAN_VS_RAB",
+                                "detail": f"Jumlah di RAB ({q_rab} {satuan_label}) {arah} {selisih} {satuan_label} dibanding Catatan Kebutuhan ({q_keb} {satuan_label}). Perlu konfirmasi apakah berasal dari sisa stok fisik tak tercatat atau miskomunikasi.",
+                                "data_perbandingan": {"Catatan_Kebutuhan": q_keb, "RAB": q_rab},
+                                "bukti_refs": refs_keb_rab
+                            })
+
+                    # 1B. Cek Acuan Belanja (RAB / PurchaseOrder) vs Realisasi (Bukti_Penerimaan)
+                    acuan_key = "PurchaseOrder" if "PurchaseOrder" in qty_map else ("RAB" if "RAB" in qty_map else "Catatan_Kebutuhan")
+                    if "Bukti_Penerimaan" in qty_map and acuan_key in qty_map:
+                        q_acuan = qty_map[acuan_key]
+                        q_terima = qty_map["Bukti_Penerimaan"]
+                        refs_real = list(set(bukti_by_tahap[acuan_key] + bukti_by_tahap["Bukti_Penerimaan"]))
+                        if q_acuan != q_terima:
+                            selisih = round(abs(q_terima - q_acuan), 4)
+                            findings.append({
+                                "aturan_id": "RBS-QTY-01",
+                                "kategori_masalah": "Ketidaksesuaian_Bahan",
+                                "bahan_id": bid,
+                                "nama_bahan": nama_bahan,
+                                "status": "TEMUAN_SELISIH_JUMLAH",
+                                "detail": f"Selisih {selisih} {satuan_label} antara {acuan_key} ({q_acuan}) dan Bukti Penerimaan ({q_terima}).",
+                                "data_perbandingan": {acuan_key: q_acuan, "Bukti_Penerimaan": q_terima},
+                                "bukti_refs": refs_real
+                            })
+                        else:
+                            findings.append({
+                                "aturan_id": "RBS-QTY-01",
+                                "kategori_masalah": "Ketidaksesuaian_Bahan",
+                                "bahan_id": bid,
+                                "nama_bahan": nama_bahan,
+                                "status": "SESUAI",
+                                "detail": f"Jumlah penerimaan ({q_terima} {satuan_label}) sesuai dengan {acuan_key} ({q_acuan} {satuan_label}).",
+                                "data_perbandingan": {acuan_key: q_acuan, "Bukti_Penerimaan": q_terima},
+                                "bukti_refs": refs_real
+                            })
+
 
             # --- ATURAN 2: RBS-ITEM-02 (Kelengkapan Item Antaraktor) ---
             ada_kebutuhan = "Catatan_Kebutuhan" in tahapan
