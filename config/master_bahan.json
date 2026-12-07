@@ -12,14 +12,91 @@
       "nama_standar": "Lengkuas Giling",
       "kategori": "Bumbu",
       "satuan_dasar": "kg",
-      "sinonim": ["lengkuas giling", "lengkuas halus", "laos giling"]
+      "sinonim": ["lengkuas giling", "lengkuas halus", "laos giling", "lengkuas"]
     },
     {
       "bahan_id": "BHN_003",
       "nama_standar": "Daging Ayam Broiler",
       "kategori": "Hewani",
       "satuan_dasar": "kg",
-      "sinonim": ["ayam broiler", "daging ayam", "ayam potong"]
+      "sinonim": ["ayam broiler", "daging ayam", "ayam potong", "ayam potong 14", "ayam"]
+    },
+    {
+      "bahan_id": "BHN_004",
+      "nama_standar": "Beras Giling",
+      "kategori": "Sembako",
+      "satuan_dasar": "kg",
+      "sinonim": ["beras", "beras giling", "beras medium", "beras premium"]
+    },
+    {
+      "bahan_id": "BHN_005",
+      "nama_standar": "Minyak Goreng",
+      "kategori": "Sembako",
+      "satuan_dasar": "liter",
+      "sinonim": ["minyak goreng", "minyak kelapa sawit", "minyak sayur"]
+    },
+    {
+      "bahan_id": "BHN_006",
+      "nama_standar": "Tahu",
+      "kategori": "Nabati",
+      "satuan_dasar": "buah",
+      "sinonim": ["tahu", "tahu putih", "tahu kuning"]
+    },
+    {
+      "bahan_id": "BHN_007",
+      "nama_standar": "Tempe",
+      "kategori": "Nabati",
+      "satuan_dasar": "papan",
+      "sinonim": ["tempe", "tempe kedelai"]
+    },
+    {
+      "bahan_id": "BHN_008",
+      "nama_standar": "Pisang Mas",
+      "kategori": "Buah",
+      "satuan_dasar": "sisir",
+      "sinonim": ["pisang", "pisang mas", "pisang ambon", "pisang kepok"]
+    },
+    {
+      "bahan_id": "BHN_009",
+      "nama_standar": "Sawi Putih",
+      "kategori": "Sayuran",
+      "satuan_dasar": "kg",
+      "sinonim": ["sawi", "sawi putih", "sawi hijau"]
+    },
+    {
+      "bahan_id": "BHN_010",
+      "nama_standar": "Wortel",
+      "kategori": "Sayuran",
+      "satuan_dasar": "kg",
+      "sinonim": ["wortel", "sayur wortel"]
+    },
+    {
+      "bahan_id": "BHN_011",
+      "nama_standar": "Kemiri",
+      "kategori": "Bumbu",
+      "satuan_dasar": "kg",
+      "sinonim": ["kemiri", "bumbu kemiri"]
+    },
+    {
+      "bahan_id": "BHN_012",
+      "nama_standar": "Bawang Putih Giling",
+      "kategori": "Bumbu",
+      "satuan_dasar": "kg",
+      "sinonim": ["bawang putih", "bawang putih giling", "bawang putih kupas"]
+    },
+    {
+      "bahan_id": "BHN_013",
+      "nama_standar": "Bawang Merah Giling",
+      "kategori": "Bumbu",
+      "satuan_dasar": "kg",
+      "sinonim": ["bawang merah", "bawang merah giling", "bawang merah kupas"]
+    },
+    {
+      "bahan_id": "BHN_014",
+      "nama_standar": "Telur Ayam",
+      "kategori": "Hewani",
+      "satuan_dasar": "butir",
+      "sinonim": ["telur", "telur ayam", "telur ayam ras"]
     }
   ],
   "konversi_satuan": {
