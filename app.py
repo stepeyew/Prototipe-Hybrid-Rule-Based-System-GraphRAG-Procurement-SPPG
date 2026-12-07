@@ -173,7 +173,7 @@ with tab2:
                     "kategori": st.column_config.SelectboxColumn(
                         "Kategori",
                         help="Pilih kategori untuk menentukan aturan jadwal penerimaan",
-                        options=["Hewani", "Bumbu", "Buah", "Nabati", "Sembako", "Lainnya"],
+                        options=["Hewani", "Bumbu", "Sayuran", "Buah", "Nabati", "Sembako", "Lainnya"],
                         required=True,
                     ),
                     "skor_kecocokan": st.column_config.NumberColumn("Skor (%)", disabled=True),
