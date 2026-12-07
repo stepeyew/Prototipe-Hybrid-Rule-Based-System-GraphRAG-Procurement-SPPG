@@ -13,6 +13,7 @@ from backend.graph_builder import KnowledgeGraphBuilder
 from backend.rule_engine import RuleBasedAnalyzer
 from backend.graph_rag import GraphRAGSynthesizer
 from backend.state_tracker import PostgresStateTracker
+from backend.neo4j_connector import Neo4jConnector
 
 st.set_page_config(
     page_title="Prototipe Hybrid RBS-GraphRAG SPPG",
