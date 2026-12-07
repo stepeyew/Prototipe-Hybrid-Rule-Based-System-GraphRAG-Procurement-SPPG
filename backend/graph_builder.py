@@ -204,3 +204,31 @@ class KnowledgeGraphBuilder:
             return
 
         session.run(query, **params)
+
+    def delete_document_from_graph(self, doc_id: str):
+        with self.connector.driver.session() as session:
+            session.run(
+                """
+                MATCH (d:Dokumen {doc_id: $doc_id})
+                OPTIONAL MATCH (d)-[:MEMUAT_ITEM]->(i:Item)
+                OPTIONAL MATCH (bk:Bukti)-[:TERDAPAT_PADA]->(d)
+                OPTIONAL MATCH (k:Komunikasi)-[:BERSUMBER_DARI]->(bk)
+                DETACH DELETE d, i, bk, k
+                """,
+                doc_id=doc_id
+            )
+
+    def delete_transaction_from_graph(self, transaksi_id: str):
+        with self.connector.driver.session() as session:
+            session.run(
+                """
+                MATCH (t:TransaksiPengadaan {transaksi_id: $tx_id})
+                OPTIONAL MATCH (n)-[:BAGIAN_DARI]->(t)
+                OPTIONAL MATCH (n)-[:BERSUMBER_DARI]->(bk:Bukti)
+                OPTIONAL MATCH (bk)-[:TERDAPAT_PADA]->(d:Dokumen)
+                OPTIONAL MATCH (k:Komunikasi)-[:MEMBAHAS]->(t)
+                DETACH DELETE t, n, bk, d, k
+                """,
+                tx_id=transaksi_id
+            )
+
