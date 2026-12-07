@@ -4,6 +4,7 @@ from pathlib import Path
 from datetime import date
 import pandas as pd
 import streamlit as st
+from streamlit_agraph import agraph, Node, Edge, Config
 
 from config.settings import DATA_EXTRACTED_DIR, DATA_VERIFIED_DIR
 from backend.extractor import MultimodalExtractor
@@ -11,6 +12,7 @@ from backend.entity_resolver import EntityResolver
 from backend.graph_builder import KnowledgeGraphBuilder
 from backend.rule_engine import RuleBasedAnalyzer
 from backend.graph_rag import GraphRAGSynthesizer
+from backend.state_tracker import PostgresStateTracker
 
 st.set_page_config(
     page_title="Prototipe Hybrid RBS-GraphRAG SPPG",
@@ -24,7 +26,7 @@ tab1, tab2, tab3, tab4 = st.tabs([
     "1. Unggah & Ekstraksi Dokumen",
     "2. Verifikasi Human-in-the-Loop",
     "3. Analisis Hybrid & Rekomendasi",
-    "4. Audit Jejak Bukti & Graf"
+    "4. Audit Jejak Bukti, Graf & State Log"
 ])
 
 # ==============================================================================
@@ -36,7 +38,7 @@ with tab1:
     with col1:
         tgl_pengadaan = st.date_input("Tanggal Siklus Pengadaan", value=date.today())
         tx_id_input = st.text_input(
-            "ID Transaksi (opsional, otomatis jika kosong)",
+            "ID Transaksi (samakan untuk dokumen dalam 1 siklus)",
             value=f"TX_{date.today().strftime('%Y%m%d')}"
         )
     with col2:
@@ -62,9 +64,14 @@ with tab1:
         else:
             extractor = MultimodalExtractor()
             resolver = EntityResolver()
+            tracker = None
+            try:
+                tracker = PostgresStateTracker()
+            except Exception:
+                pass
+
             for up_file in uploaded_files:
                 with st.spinner(f"Mengekstrak {up_file.name}..."):
-                    suffix = Path(up_file.name).suffix
                     with tempfile.NamedTemporaryFile(delete=False, suffix=f"_{up_file.name}") as tmp:
                         tmp.write(up_file.getvalue())
                         tmp_path = tmp.name
@@ -78,17 +85,21 @@ with tab1:
                     )
                     resolved = resolver.resolve_document_payload(extracted)
 
-                    # Perbarui file JSON di 02_extracted dengan hasil Entity Resolution
                     out_files = list(DATA_EXTRACTED_DIR.glob(f"{extracted['doc_id']}_*.json"))
                     if out_files:
                         with open(out_files[0], "w", encoding="utf-8") as f:
                             json.dump(resolved, f, indent=2, ensure_ascii=False)
+
+                    if tracker:
+                        tracker.upsert_document_state(resolved)
 
                     st.success(
                         f"Berhasil mengekstrak **{up_file.name}** "
                         f"({len(resolved.get('resolved_items', []))} item, "
                         f"{len(resolved.get('extracted_communications', []))} pesan)."
                     )
+            if tracker:
+                tracker.close()
 
 # ==============================================================================
 # TAB 2: VERIFIKASI HUMAN-IN-THE-LOOP & INJEKSI KE NEO4J
@@ -112,7 +123,6 @@ with tab2:
             f"**Jenis:** `{doc_data['jenis_dokumen']}` | **Aktor:** `{doc_data['aktor_peran']}`"
         )
 
-        # Pratinjau file gambar asli jika sumber berupa foto/screenshot
         raw_path = Path(doc_data["path_raw"])
         if raw_path.exists() and raw_path.suffix.lower() in (".jpg", ".jpeg", ".png"):
             with st.expander("Lihat Pratinjau Gambar Sumber Asli"):
@@ -162,7 +172,6 @@ with tab2:
         else:
             edited_comms = pd.DataFrame()
 
-        # --- TOMBOL AKSI (SIMPAN, RESET TABEL, HAPUS DOKUMEN) ---
         col_btn1, col_btn2, col_btn3 = st.columns(3)
         with col_btn1:
             simpan_clicked = st.button(
@@ -184,12 +193,9 @@ with tab2:
             )
 
         if reset_clicked:
-            editor_key = f"editor_{doc_data['doc_id']}"
-            comm_key = f"comm_{doc_data['doc_id']}"
-            if editor_key in st.session_state:
-                del st.session_state[editor_key]
-            if comm_key in st.session_state:
-                del st.session_state[comm_key]
+            for k in (f"editor_{doc_data['doc_id']}", f"comm_{doc_data['doc_id']}"):
+                if k in st.session_state:
+                    del st.session_state[k]
             st.rerun()
 
         if hapus_clicked:
@@ -201,7 +207,6 @@ with tab2:
             st.rerun()
 
         if simpan_clicked:
-            # Gabungkan kembali hasil koreksi ke payload
             updated_items = []
             for idx, row in edited_df.iterrows():
                 orig = items[idx] if idx < len(items) else {}
@@ -231,13 +236,19 @@ with tab2:
             with open(verified_path, "w", encoding="utf-8") as f:
                 json.dump(doc_data, f, indent=2, ensure_ascii=False)
 
-            with st.spinner("Menyimpan node dan relasi ke Neo4j AuraDB..."):
+            with st.spinner("Menyimpan ke Neo4j AuraDB & memperbarui state di PostgreSQL..."):
                 builder = KnowledgeGraphBuilder()
                 builder.ingest_verified_document(doc_data)
                 builder.close()
 
-            st.success(f"Data terverifikasi disimpan ke `{verified_path.name}` dan berhasil diinjeksi ke Neo4j AuraDB!")
+                try:
+                    tracker = PostgresStateTracker()
+                    tracker.upsert_document_state(doc_data)
+                    tracker.close()
+                except Exception:
+                    pass
 
+            st.success(f"Data terverifikasi disimpan ke `{verified_path.name}`, diinjeksi ke Neo4j AuraDB, dan dicatat di PostgreSQL!")
 
 # ==============================================================================
 # TAB 3: ANALISIS HYBRID (RULE-BASED + GRAPHRAG + LLM)
@@ -267,12 +278,17 @@ with tab3:
                 report = grag.generate_grounded_analysis(tx_selected, rbs_res, pertanyaan_user)
                 grag.close()
 
-                # Simpan hasil ke session_state agar tidak hilang saat pindah tab
+                try:
+                    tracker = PostgresStateTracker()
+                    tracker.log_analysis_result(report)
+                    tracker.close()
+                except Exception:
+                    pass
+
                 st.session_state["saved_rbs_res"] = rbs_res
                 st.session_state["saved_report"] = report
                 st.session_state["saved_tx"] = tx_selected
 
-    # Tampilkan hasil yang tersimpan di session_state (tetap bertahan saat pindah tab)
     if "saved_report" in st.session_state:
         rbs_res = st.session_state["saved_rbs_res"]
         report = st.session_state["saved_report"]
@@ -303,27 +319,91 @@ with tab3:
                 )
 
 # ==============================================================================
-# TAB 4: AUDIT JEJAK BUKTI LINTAS DOKUMEN
+# TAB 4: AUDIT JEJAK BUKTI, VISUALISASI GRAF & STATE LOG (POSTGRESQL)
 # ==============================================================================
 with tab4:
-    st.subheader("Audit Subgraph Bukti dari Neo4j AuraDB")
+    st.subheader("Visualisasi Knowledge Graph, Jejak Bukti & State Tracking")
+
     if tx_ids:
-        tx_audit = st.selectbox("Pilih Transaksi untuk Audit Bukti", tx_ids, key="audit_tx")
-        if st.button("Muat Jejak Bukti dari Neo4j", key="btn_audit_tab4"):
+        tx_audit = st.selectbox("Pilih Transaksi untuk Inspeksi Graf & Bukti", tx_ids, key="audit_tx")
+        if st.button("Muat Graf & Jejak Bukti", type="primary", key="btn_audit_tab4"):
             grag = GraphRAGSynthesizer()
             sub = grag.retrieve_evidence_subgraph(tx_audit)
             grag.close()
             st.session_state["saved_subgraph"] = sub
+            st.session_state["saved_audit_tx"] = tx_audit
 
         if "saved_subgraph" in st.session_state:
             sub = st.session_state["saved_subgraph"]
-            st.markdown("#### Jejak Item & Dokumen Sumber")
-            st.dataframe(pd.DataFrame(sub["jejak_item_dokumen"]), use_container_width=True)
+            item_rows = sub.get("jejak_item_dokumen", [])
 
-            st.markdown("#### Jejak Komunikasi (WhatsApp)")
-            if sub["jejak_komunikasi"]:
+            if item_rows:
+                st.markdown("#### 1. Visualisasi Interaktif Property Graph (Neo4j)")
+                st.caption("Warna Node: **Ungu** = Aktor | **Biru** = Dokumen | **Hijau** = Bahan Makanan | **Oranye** = Bukti")
+
+                nodes_dict = {}
+                edges_list = []
+                edge_keys = set()
+
+                for row in item_rows:
+                    aktor_id = f"AKT_{row['aktor']}"
+                    doc_id = row["doc_id"]
+                    bahan_id = row["bahan_id"]
+                    bukti_id = row["bukti_id"]
+
+                    if aktor_id not in nodes_dict:
+                        nodes_dict[aktor_id] = Node(id=aktor_id, label=f"Aktor:\n{row['aktor']}", size=25, color="#7E57C2")
+                    if doc_id not in nodes_dict:
+                        nodes_dict[doc_id] = Node(id=doc_id, label=f"{row['jenis_dokumen']}\n({doc_id})", size=22, color="#29B6F6")
+                    if bahan_id not in nodes_dict:
+                        nodes_dict[bahan_id] = Node(id=bahan_id, label=row["nama_bahan"], size=28, color="#66BB6A")
+                    if bukti_id not in nodes_dict:
+                        lbl_qty = f"{row['jumlah']} {row['satuan']}" if row.get("jumlah") is not None else "Info"
+                        nodes_dict[bukti_id] = Node(id=bukti_id, label=f"{bukti_id}\n({lbl_qty})", size=18, color="#FFA726")
+
+                    e1 = (aktor_id, doc_id, "MEMBUAT")
+                    e2 = (doc_id, bahan_id, f"MEMUAT ({row.get('jumlah') or ''})")
+                    e3 = (bahan_id, bukti_id, "BERSUMBER_DARI")
+
+                    for src, dst, lbl in (e1, e2, e3):
+                        if (src, dst, lbl) not in edge_keys:
+                            edge_keys.add((src, dst, lbl))
+                            edges_list.append(Edge(source=src, target=dst, label=lbl))
+
+                graph_config = Config(
+                    width=950,
+                    height=450,
+                    directed=True,
+                    physics=True,
+                    hierarchical=False
+                )
+                agraph(nodes=list(nodes_dict.values()), edges=edges_list, config=graph_config)
+
+            st.markdown("#### 2. Tabel Jejak Item & Dokumen Sumber")
+            st.dataframe(pd.DataFrame(item_rows), use_container_width=True)
+
+            st.markdown("#### 3. Tabel Jejak Komunikasi (WhatsApp)")
+            if sub.get("jejak_komunikasi"):
                 st.dataframe(pd.DataFrame(sub["jejak_komunikasi"]), use_container_width=True)
             else:
                 st.info("Tidak ada node Komunikasi pada transaksi ini.")
     else:
-        st.info("Belum ada transaksi terverifikasi untuk diaudit.")
+        st.info("Belum ada transaksi terverifikasi di sesi ini.")
+
+    st.divider()
+    st.markdown("#### 4. State Tracking & Audit Log (Cloud PostgreSQL - Neon)")
+    if st.button("Segarkan Log State dari PostgreSQL", key="btn_pg_refresh"):
+        try:
+            tracker = PostgresStateTracker()
+            st.session_state["pg_doc_states"] = tracker.get_all_document_states()
+            st.session_state["pg_analysis_logs"] = tracker.get_analysis_logs()
+            tracker.close()
+        except Exception as e:
+            st.error(f"Gagal membaca PostgreSQL: {e}")
+
+    if "pg_doc_states" in st.session_state:
+        st.markdown("**Riwayat Status Dokumen (`document_states`):**")
+        st.dataframe(pd.DataFrame(st.session_state["pg_doc_states"]), use_container_width=True)
+    if "pg_analysis_logs" in st.session_state:
+        st.markdown("**Riwayat Eksekusi Analisis (`analysis_logs`):**")
+        st.dataframe(pd.DataFrame(st.session_state["pg_analysis_logs"]), use_container_width=True)
