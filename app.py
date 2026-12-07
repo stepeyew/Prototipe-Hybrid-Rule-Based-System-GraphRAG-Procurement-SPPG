@@ -159,7 +159,7 @@ with tab2:
             df_items = pd.DataFrame(items)
             cols_show = [
                 "nama_bahan_asli", "nama_standar", "kategori",
-                "skor_kecocokan", "status_resolusi",
+                "skor_kecocokan",
                 "jumlah_ternormalisasi", "satuan_ternormalisasi",
                 "waktu_tercatat", "lokasi_spesifik"
             ]
@@ -177,7 +177,6 @@ with tab2:
                         required=True,
                     ),
                     "skor_kecocokan": st.column_config.NumberColumn("Skor (%)", disabled=True),
-                    "status_resolusi": st.column_config.TextColumn("Status Resolusi", disabled=True),
                     "jumlah_ternormalisasi": st.column_config.NumberColumn("Jumlah", format="%.2f"),
                     "satuan_ternormalisasi": st.column_config.TextColumn("Satuan"),
                     "waktu_tercatat": st.column_config.TextColumn("Waktu Tercatat"),
