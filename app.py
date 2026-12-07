@@ -377,6 +377,83 @@ with tab3:
     tx_ids = sorted({json.loads(p.read_text(encoding="utf-8"))["transaksi_id"] for p in verified_files}) if verified_files else []
 
     tx_selected = st.selectbox("Pilih ID Transaksi Pengadaan", tx_ids, key="select_tx_tab3") if tx_ids else st.text_input("Masukkan ID Transaksi (mis. TX_20261129)", key="input_tx_tab3")
+        if tx_selected:
+        with st.expander(f"Lihat / Hapus Dokumen Siap Analisis pada Transaksi {tx_selected}", expanded=False):
+            dok_siap = []
+            try:
+                pg_t3 = PostgresStateTracker()
+                for p_doc in pg_t3.get_all_document_payloads():
+                    if p_doc.get("transaksi_id") == tx_selected and p_doc.get("status_verifikasi") == "VERIFIED":
+                        dok_siap.append(p_doc)
+                pg_t3.close()
+            except Exception:
+                pass
+
+            if dok_siap:
+                df_siap = pd.DataFrame([
+                    {
+                        "ID Dokumen": d["doc_id"],
+                        "Nama File": d["nama_file_asli"],
+                        "Jenis Dokumen": d["jenis_dokumen"],
+                        "Aktor": d["aktor_peran"],
+                        "Jumlah Item": len(d.get("resolved_items", []))
+                    }
+                    for d in dok_siap
+                ])
+                st.dataframe(df_siap, use_container_width=True, hide_index=True)
+
+                c_t3_1, c_t3_2 = st.columns(2)
+                with c_t3_1:
+                    opsi_t3 = {
+                        f"{d['doc_id']} - {d['nama_file_asli']} ({d['jenis_dokumen']})": d["doc_id"]
+                        for d in dok_siap
+                    }
+                    pilih_doc_t3 = st.selectbox("Pilih Dokumen untuk Dihapus", list(opsi_t3.keys()), key="sel_del_t3")
+                    if st.button("Hapus Dokumen Terpilih", use_container_width=True, key="btn_del_one_t3"):
+                        did = opsi_t3[pilih_doc_t3]
+                        for pf in list(DATA_EXTRACTED_DIR.glob(f"{did}_*.json")) + list(DATA_VERIFIED_DIR.glob(f"{did}_*.json")):
+                            pf.unlink(missing_ok=True)
+                        try:
+                            pg = PostgresStateTracker()
+                            pg.delete_document_state(did)
+                            pg.close()
+                        except Exception:
+                            pass
+                        try:
+                            gb = KnowledgeGraphBuilder()
+                            gb.delete_document_from_graph(did)
+                            gb.close()
+                        except Exception:
+                            pass
+                        st.success(f"Dokumen `{did}` dihapus dari daftar analisis!")
+                        st.rerun()
+
+                with c_t3_2:
+                    st.write("")
+                    st.write("")
+                    if st.button(f"Hapus Semua Data Transaksi {tx_selected}", type="primary", use_container_width=True, key="btn_del_all_t3"):
+                        for d in dok_siap:
+                            for pf in list(DATA_EXTRACTED_DIR.glob(f"{d['doc_id']}_*.json")) + list(DATA_VERIFIED_DIR.glob(f"{d['doc_id']}_*.json")):
+                                pf.unlink(missing_ok=True)
+                        try:
+                            pg = PostgresStateTracker()
+                            pg.delete_transaction_states(tx_selected)
+                            pg.close()
+                        except Exception:
+                            pass
+                        try:
+                            gb = KnowledgeGraphBuilder()
+                            gb.delete_transaction_from_graph(tx_selected)
+                            gb.close()
+                        except Exception:
+                            pass
+                        st.session_state.pop("saved_report", None)
+                        st.session_state.pop("saved_rbs_res", None)
+                        st.success(f"Seluruh data transaksi `{tx_selected}` berhasil dihapus!")
+                        st.rerun()
+            else:
+                st.caption("Belum ada dokumen berstatus VERIFIED pada transaksi ini.")
+
     pertanyaan_user = st.text_area(
         "Pertanyaan Spesifik (Opsional - kosongkan untuk audit menyeluruh transaksi ini)",
         placeholder="Contoh: Mengapa jumlah jeruk manis berbeda antara RAB dan penerimaan, dan apakah bahan hewani terlambat?",
