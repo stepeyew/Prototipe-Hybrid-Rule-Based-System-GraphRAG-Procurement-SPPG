@@ -92,8 +92,8 @@ with tab1:
             tracker = None
             try:
                 tracker = PostgresStateTracker()
-            except Exception:
-                pass
+            except Exception as e:
+                st.warning(f"Catatan State Tracker PostgreSQL: {e}")
 
             for up_file in uploaded_files:
                 with st.spinner(f"Mengekstrak {up_file.name}..."):
@@ -270,8 +270,8 @@ with tab2:
                     tracker = PostgresStateTracker()
                     tracker.upsert_document_state(doc_data)
                     tracker.close()
-                except Exception:
-                    pass
+                except Exception as e:
+                    st.warning(f"Gagal mencatat state ke PostgreSQL: {e}")
 
             st.success(f"Data terverifikasi disimpan ke `{verified_path.name}`, diinjeksi ke Neo4j AuraDB, dan dicatat di PostgreSQL!")
 
