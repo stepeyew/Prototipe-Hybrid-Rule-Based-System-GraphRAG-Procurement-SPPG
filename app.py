@@ -42,10 +42,19 @@ with tab1:
             value=f"TX_{date.today().strftime('%Y%m%d')}"
         )
     with col2:
-        jenis_dok = st.selectbox(
+        opsi_jenis_dokumen = {
+            "Catatan Kebutuhan Bahan (Ahli Gizi / Chef)": "Catatan_Kebutuhan",
+            "Rencana Anggaran Biaya / RAB (Akuntan)": "RAB",
+            "Daftar Pesanan ke Supplier / PO (File / Chat WA)": "PurchaseOrder",
+            "Form / Nota Bukti Penerimaan Barang": "Bukti_Penerimaan",
+            "Foto Penerimaan dengan Stempel Waktu (Timemark)": "Foto_Timemark",
+            "Tangkapan Layar Percakapan / Koordinasi (WhatsApp)": "Screenshot_WA"
+        }
+        label_dok_dipilih = st.selectbox(
             "Jenis Dokumen Sumber",
-            ["Catatan_Kebutuhan", "RAB", "PurchaseOrder", "Bukti_Penerimaan", "Foto_Timemark", "Screenshot_WA"]
+            list(opsi_jenis_dokumen.keys())
         )
+        jenis_dok = opsi_jenis_dokumen[label_dok_dipilih]
     with col3:
         aktor_peran = st.selectbox(
             "Aktor Pembuat / Pengirim",
