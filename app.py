@@ -131,21 +131,33 @@ with tab1:
 # ==============================================================================
 with tab2:
     st.subheader("Tinjauan & Validasi Data Sebelum Masuk Knowledge Graph")
-    extracted_files = sorted(DATA_EXTRACTED_DIR.glob("*.json"))
 
-    if not extracted_files:
-        st.info("Belum ada hasil ekstraksi di folder data/02_extracted.")
+    # Gabungkan file JSON lokal + data tersimpan permanen di Cloud PostgreSQL
+    docs_map: dict = {}
+    try:
+        pg_tracker = PostgresStateTracker()
+        for p_doc in pg_tracker.get_all_document_payloads():
+            label_key = f"{p_doc['doc_id']}_{Path(p_doc['nama_file_asli']).stem}.json"
+            docs_map[label_key] = p_doc
+        pg_tracker.close()
+    except Exception:
+        pass
+
+    for f_local in sorted(DATA_EXTRACTED_DIR.glob("*.json")):
+        if f_local.name not in docs_map:
+            docs_map[f_local.name] = json.loads(f_local.read_text(encoding="utf-8"))
+
+    if not docs_map:
+        st.info("Belum ada dokumen yang diunggah.")
     else:
-        file_options = {f.name: f for f in extracted_files}
-        selected_name = st.selectbox("Pilih Dokumen Hasil Ekstraksi", list(file_options.keys()))
-        selected_path = file_options[selected_name]
-
-        with open(selected_path, "r", encoding="utf-8") as f:
-            doc_data = json.load(f)
+        selected_name = st.selectbox("Pilih Dokumen Hasil Ekstraksi", list(docs_map.keys()))
+        doc_data = docs_map[selected_name]
+        selected_path = DATA_EXTRACTED_DIR / selected_name
 
         st.markdown(
             f"**ID Dokumen:** `{doc_data['doc_id']}` | **Transaksi:** `{doc_data['transaksi_id']}` | "
-            f"**Jenis:** `{doc_data['jenis_dokumen']}` | **Aktor:** `{doc_data['aktor_peran']}`"
+            f"**Jenis:** `{doc_data['jenis_dokumen']}` | **Aktor:** `{doc_data['aktor_peran']}` | "
+            f"**Status:** `{doc_data.get('status_verifikasi', 'MENUNGGU_VERIFIKASI')}`"
         )
 
         raw_path = Path(doc_data["path_raw"])
@@ -228,6 +240,12 @@ with tab2:
             verified_file_check = DATA_VERIFIED_DIR / selected_path.name
             if verified_file_check.exists():
                 verified_file_check.unlink()
+            try:
+                pg_del = PostgresStateTracker()
+                pg_del.delete_document_state(doc_data["doc_id"])
+                pg_del.close()
+            except Exception:
+                pass
             st.rerun()
 
         if simpan_clicked:
