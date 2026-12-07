@@ -373,11 +373,20 @@ with tab2:
 # ==============================================================================
 with tab3:
     st.subheader("Evaluasi Aturan & Sintesis Analisis Berbasis Bukti")
-    verified_files = list(DATA_VERIFIED_DIR.glob("*.json"))
-    tx_ids = sorted({json.loads(p.read_text(encoding="utf-8"))["transaksi_id"] for p in verified_files}) if verified_files else []
+    tx_set = set()
+    try:
+        pg_tx = PostgresStateTracker()
+        tx_set.update(pg_tx.get_distinct_transaction_ids())
+        pg_tx.close()
+    except Exception:
+        pass
+    for p in DATA_VERIFIED_DIR.glob("*.json"):
+        tx_set.add(json.loads(p.read_text(encoding="utf-8"))["transaksi_id"])
+    tx_ids = sorted(tx_set, reverse=True)
 
     tx_selected = st.selectbox("Pilih ID Transaksi Pengadaan", tx_ids, key="select_tx_tab3") if tx_ids else st.text_input("Masukkan ID Transaksi (mis. TX_20261129)", key="input_tx_tab3")
-        if tx_selected:
+
+    if tx_selected:
         with st.expander(f"Lihat / Hapus Dokumen Siap Analisis pada Transaksi {tx_selected}", expanded=False):
             dok_siap = []
             try:
