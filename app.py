@@ -566,7 +566,9 @@ with tab3:
                     f"- **Kepada {rek.get('aktor_tujuan')}:** {rek.get('tindakan_disarankan')} "
                     f"*(Dasar Bukti: `{rek.get('dasar_bukti')}`)*"
                 )
-
+        else:
+            st.warning("Sintesis GraphRAG belum terbentuk pada laporan ini. Klik ulang tombol 'Jalankan Analisis Hybrid'.")
+            
 # ==============================================================================
 # TAB 4: AUDIT JEJAK BUKTI, VISUALISASI GRAF & STATE LOG (POSTGRESQL)
 # ==============================================================================
