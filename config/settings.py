@@ -33,6 +33,7 @@ NEO4J_PASSWORD = _get_config_value("NEO4J_PASSWORD", "")
 
 LLM_API_KEY = _get_config_value("LLM_API_KEY", "")
 LLM_MODEL_NAME = _get_config_value("LLM_MODEL_NAME", "gemini-3.8-flash")
+POSTGRES_URL = _get_config_value("POSTGRES_URL", "")
 
 
 def load_rules_config() -> dict:
