@@ -35,6 +35,29 @@ class Neo4jConnector:
             for query in constraints:
                 session.run(query)
 
+    def get_all_transaction_ids(self) -> list:
+        with self.driver.session() as session:
+            res = session.run(
+                "MATCH (t:TransaksiPengadaan) RETURN DISTINCT t.transaksi_id AS tx_id ORDER BY tx_id DESC"
+            )
+            return [r["tx_id"] for r in res if r["tx_id"]]
+
+    def get_documents_by_transaction(self, transaksi_id: str) -> list:
+        with self.driver.session() as session:
+            res = session.run(
+                """
+                MATCH (t:TransaksiPengadaan {transaksi_id: $tx_id})
+                MATCH (a:Aktor)-[:MEMBUAT]->(d:Dokumen)-[:MEMUAT_ITEM]->(i:Item)-[:BAGIAN_DARI]->(t)
+                RETURN d.doc_id AS doc_id,
+                       d.nama_file AS nama_file,
+                       d.jenis_dokumen AS jenis_dokumen,
+                       a.peran AS aktor,
+                       count(DISTINCT i) AS jumlah_item
+                """,
+                tx_id=transaksi_id
+            )
+            return [dict(r) for r in res]
+
 if __name__ == "__main__":
     conn = Neo4jConnector()
     if conn.verify_connection():
