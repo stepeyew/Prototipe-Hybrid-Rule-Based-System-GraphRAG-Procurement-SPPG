@@ -85,6 +85,13 @@ class PostgresStateTracker:
                 cur.execute("DELETE FROM document_states WHERE doc_id = %s;", (doc_id,))
             conn.commit()
 
+    def delete_transaction_states(self, transaksi_id: str):
+        with self._get_conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute("DELETE FROM document_states WHERE transaksi_id = %s;", (transaksi_id,))
+                cur.execute("DELETE FROM analysis_logs WHERE transaksi_id = %s;", (transaksi_id,))
+            conn.commit()
+    
     def get_all_document_payloads(self) -> List[Dict[str, Any]]:
         with self._get_conn() as conn:
             with conn.cursor(cursor_factory=RealDictCursor) as cur:
