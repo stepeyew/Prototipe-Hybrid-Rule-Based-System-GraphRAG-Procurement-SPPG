@@ -52,20 +52,30 @@ with tab1:
         }
         label_dok_dipilih = st.selectbox(
             "Jenis Dokumen Sumber",
-            list(opsi_jenis_dokumen.keys())
+            list(opsi_jenis_dokumen.keys()),
+            key="pilih_jenis_dok"
         )
         jenis_dok = opsi_jenis_dokumen[label_dok_dipilih]
+
     with col3:
+        daftar_aktor = ["Ahli_Gizi", "Akuntan", "Chef", "Penerima", "PIC_Mitra", "Kepala_SPPG"]
+        default_aktor_map = {
+            "Catatan_Kebutuhan": "Ahli_Gizi",
+            "RAB": "Akuntan",
+            "PurchaseOrder": "PIC_Mitra",
+            "Bukti_Penerimaan": "Penerima",
+            "Foto_Timemark": "Penerima",
+            "Screenshot_WA": "PIC_Mitra"
+        }
+        aktor_bawaan = default_aktor_map.get(jenis_dok, "Ahli_Gizi")
+        idx_bawaan = daftar_aktor.index(aktor_bawaan)
+
         aktor_peran = st.selectbox(
             "Aktor Pembuat / Pengirim",
-            ["Ahli_Gizi", "Akuntan", "Chef", "Penerima", "PIC_Mitra", "Kepala_SPPG"]
+            daftar_aktor,
+            index=idx_bawaan,
+            key=f"aktor_untuk_{jenis_dok}"
         )
-
-    uploaded_files = st.file_uploader(
-        "Pilih file (Excel .xlsx, Word .docx, PDF .pdf, atau Gambar/Foto Timemark/SS WA .jpg/.png)",
-        type=["xlsx", "xls", "docx", "pdf", "jpg", "jpeg", "png"],
-        accept_multiple_files=True
-    )
 
     if st.button("Proses Ekstraksi & Resolusi Entitas", type="primary"):
         if not uploaded_files:
