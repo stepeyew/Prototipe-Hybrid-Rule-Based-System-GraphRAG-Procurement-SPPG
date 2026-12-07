@@ -77,6 +77,12 @@ with tab1:
             key=f"aktor_untuk_{jenis_dok}"
         )
 
+    uploaded_files = st.file_uploader(
+        "Pilih file (Excel .xlsx, Word .docx, PDF .pdf, atau Gambar/Foto Timemark/SS WA .jpg/.png)",
+        type=["xlsx", "xls", "docx", "pdf", "jpg", "jpeg", "png"],
+        accept_multiple_files=True
+    )
+
     if st.button("Proses Ekstraksi & Resolusi Entitas", type="primary"):
         if not uploaded_files:
             st.warning("Silakan pilih minimal satu file terlebih dahulu.")
