@@ -133,27 +133,33 @@ with tab1:
 with tab2:
     st.subheader("Tinjauan & Validasi Data Sebelum Masuk Knowledge Graph")
 
-    # Gabungkan file JSON lokal + data tersimpan permanen di Cloud PostgreSQL
+    # Gabungkan file JSON lokal + data tersimpan permanen di Cloud PostgreSQL tanpa duplikasi
     docs_map: dict = {}
+    seen_doc_ids = set()
     try:
         pg_tracker = PostgresStateTracker()
         for p_doc in pg_tracker.get_all_document_payloads():
-            label_key = f"{p_doc['doc_id']}_{Path(p_doc['nama_file_asli']).stem}.json"
+            label_key = f"{p_doc['doc_id']} | {p_doc['nama_file_asli']} ({p_doc['jenis_dokumen']})"
             docs_map[label_key] = p_doc
+            seen_doc_ids.add(p_doc["doc_id"])
         pg_tracker.close()
     except Exception:
         pass
 
     for f_local in sorted(DATA_EXTRACTED_DIR.glob("*.json")):
-        if f_local.name not in docs_map:
-            docs_map[f_local.name] = json.loads(f_local.read_text(encoding="utf-8"))
+        local_doc = json.loads(f_local.read_text(encoding="utf-8"))
+        if local_doc["doc_id"] not in seen_doc_ids:
+            label_key = f"{local_doc['doc_id']} | {local_doc['nama_file_asli']} ({local_doc['jenis_dokumen']})"
+            docs_map[label_key] = local_doc
+            seen_doc_ids.add(local_doc["doc_id"])
 
     if not docs_map:
         st.info("Belum ada dokumen yang diunggah.")
     else:
         selected_name = st.selectbox("Pilih Dokumen Hasil Ekstraksi", list(docs_map.keys()))
         doc_data = docs_map[selected_name]
-        selected_path = DATA_EXTRACTED_DIR / selected_name
+        safe_filename = f"{doc_data['doc_id']}_{Path(doc_data['nama_file_asli']).stem}.json"
+        selected_path = DATA_EXTRACTED_DIR / safe_filename
 
         st.markdown(
             f"**ID Dokumen:** `{doc_data['doc_id']}` | **Transaksi:** `{doc_data['transaksi_id']}` | "
